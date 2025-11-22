@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>Cálculo de lambda (gráfica) </title>
+    
+
+  </head>
+    
+  <body>
+  <!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Lambda Narrativo</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; margin: 0; padding: 10px; background: #f4f7f6; text-align: center; color: #333; }
+    
+    .card { 
+      background: white; 
+      padding: 15px; 
+      border-radius: 15px; 
+      box-shadow: 0 4px 15px rgba(0,0,0,0.05); 
+      max-width: 600px; 
+      margin: 0 auto; 
+    }
+    
+    /* Panel de Datos */
+    .stats-row { display: flex; justify-content: space-between; margin-bottom: 15px; background: #f8f9fa; padding: 10px; border-radius: 10px; }
+    .stat { display: flex; flex-direction: column; align-items: center; width: 32%; }
+    .label { font-size: 0.7rem; color: #7f8c8d; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 2px; }
+    .val { font-size: 1.1rem; font-weight: 700; }
+    
+    /* Colores Dinámicos */
+    .txt-green { color: #27ae60; }
+    .txt-red { color: #e74c3c; }
+    .txt-blue { color: #2980b9; }
+
+    /* Caja de Explicación (NUEVO) */
+    .narrative-box {
+      background: #fff3cd;
+      border-left: 5px solid #ffc107;
+      padding: 12px;
+      border-radius: 4px;
+      text-align: left;
+      margin-bottom: 15px;
+      font-size: 0.9rem;
+      min-height: 60px; /* Para evitar saltos */
+      display: flex;
+      align-items: center;
+    }
+    .narrative-box strong { display: block; margin-bottom: 3px; font-size: 1em; }
+
+    .chart-container { position: relative; height: 240px; width: 100%; }
+    input[type=range] { width: 100%; height: 40px; margin-top: 10px; }
+
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h3 style="margin:0 0 15px 0; color:#2c3e50;">Simulador de Selección</h3>
+
+  <div id="dynamicMsg" class="narrative-box">
+    <div>
+      <strong id="msgTitle">Cargando...</strong>
+      <span id="msgBody">Mueve el slider para ver el efecto.</span>
+    </div>
+  </div>
+  
+  <div class="stats-row">
+    <div class="stat">
+      <span class="label">Corte (Z)</span>
+      <span id="uiZ" class="val">0.0</span>
+    </div>
+    <div class="stat">
+      <span class="label">Lambda (λ)</span>
+      <span id="uiL" class="val txt-blue">0.00</span>
+    </div>
+    <div class="stat">
+      <span class="label">Significancia</span>
+      <span id="uiP" class="val" style="font-size:0.9rem;">-</span>
+    </div>
+  </div>
+
+  <div class="chart-container">
+    <canvas id="myChart"></canvas>
+  </div>
+
+  <input type="range" id="slider" min="-3" max="3" step="0.1" value="0">
+  <div style="display:flex; justify-content:space-between; font-size:0.8rem; color:#aaa;">
+    <span>⬅️ Difícil (Pocas entran)</span>
+    <span>Fácil (Todas entran) ➡️</span>
+  </div>
+</div>
+
+<script>
+// --- MATEMÁTICAS ---
+const pdf = (x) => (1/Math.sqrt(2*Math.PI)) * Math.exp(-0.5*x*x);
+const cdf = (x) => {
+  let k = 1/(1 + 0.2316419*Math.abs(x));
+  let w = 1 - (1/Math.sqrt(2*Math.PI))*Math.exp(-x*x/2) * k * (0.319381530 + k*(-0.356563782 + k*(1.781477937 + k*(-1.821255978 + 1.330274429*k))));
+  return (x >= 0) ? w : 1-w;
+};
+
+// --- DATOS CURVA ---
+const curve = [];
+for(let i=-3.5; i<=3.5; i+=0.1) curve.push({x: i, y: pdf(i)});
+
+// --- GRÁFICO SCATTER ---
+const ctx = document.getElementById('myChart').getContext('2d');
+const chart = new Chart(ctx, {
+  type: 'scatter',
+  data: {
+    datasets: [
+      { label: 'Curva', data: curve, showLine:true, borderColor:'#34495e', borderWidth:2, pointRadius:0, tension:0.4 },
+      { label: 'Área', data: [], showLine:true, fill:true, backgroundColor:'rgba(52, 152, 219, 0.5)', pointRadius:0, borderWidth:0 },
+      { label: 'Línea', data: [], showLine:true, borderColor:'#e74c3c', borderWidth:3, borderDash:[4,4], pointRadius:0 },
+      { label: 'Punto', data: [], backgroundColor:'#e74c3c', pointRadius:6 }
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    scales: { x:{display:false, min:-3.5, max:3.5}, y:{display:false, min:0, max:0.45} },
+    plugins: { legend:{display:false} }, animation: false
+  }
+});
+
+// --- LÓGICA DE NARRATIVA ---
+const slider = document.getElementById('slider');
+const uiZ = document.getElementById('uiZ');
+const uiL = document.getElementById('uiL');
+const uiP = document.getElementById('uiP');
+const msgBox = document.getElementById('dynamicMsg');
+const msgTitle = document.getElementById('msgTitle');
+const msgBody = document.getElementById('msgBody');
+
+function update() {
+  const z = parseFloat(slider.value);
+  const h = pdf(z);
+  const a = cdf(z);
+  const lambda = h/a;
+  const pVal = 2 * (1 - cdf(Math.abs(z))); // Sig 2 colas
+
+  // 1. Actualizar Números
+  uiZ.innerText = z.toFixed(1);
+  uiL.innerText = lambda.toFixed(2);
+
+  // 2. Significancia (Semáforo)
+  if(Math.abs(z) > 1.96) {
+    uiP.innerHTML = "<span class='txt-green'>Significativo ⭐</span>";
+  } else {
+    uiP.innerHTML = "<span style='color:#95a5a6'>No Signif.</span>";
+  }
+
+  // 3. NARRATIVA DINÁMICA (Aquí está la magia)
+  if (z < -1.5) {
+    // Caso Extremo Izquierdo
+    msgBox.style.borderLeftColor = "#e74c3c"; // Rojo
+    msgBox.style.backgroundColor = "#fadbd8";
+    msgTitle.innerText = "🛑 Selección Muy Estricta";
+    msgTitle.style.color = "#c0392b";
+    msgBody.innerText = "Muy pocas mujeres logran entrar. Lambda es enorme (>2.0). El sesgo potencial es máximo si no corriges.";
+  } 
+  else if (z >= -1.5 && z < -0.5) {
+    // Caso Moderado
+    msgBox.style.borderLeftColor = "#f39c12"; // Naranja
+    msgBox.style.backgroundColor = "#fdebd0";
+    msgTitle.innerText = "⚠️ Barreras Visibles";
+    msgTitle.style.color = "#d35400";
+    msgBody.innerText = "Hay filtros claros. Menos de la mitad participa. Heckman sigue siendo crucial aquí.";
+  }
+  else if (z >= -0.5 && z <= 0.5) {
+    // Caso Central
+    msgBox.style.borderLeftColor = "#3498db"; // Azul
+    msgBox.style.backgroundColor = "#d6eaf8";
+    msgTitle.innerText = "⚖️ Equilibrio (Normalidad)";
+    msgTitle.style.color = "#2980b9";
+    msgBody.innerText = "La mitad entra, la mitad no. Lambda es moderada (~0.8). Es el comportamiento estándar.";
+  }
+  else {
+    // Caso Abierto (Derecha)
+    msgBox.style.borderLeftColor = "#27ae60"; // Verde
+    msgBox.style.backgroundColor = "#d5f5e3";
+    msgTitle.innerText = "✅ Acceso Masivo";
+    msgTitle.style.color = "#2ecc71";
+    msgBody.innerText = "Casi todas participan. Lambda baja mucho. El sesgo de selección es mínimo o inexistente.";
+  }
+
+  // 4. Actualizar Gráfico
+  const areaPts = curve.filter(p => p.x <= z);
+  areaPts.push({x:z, y:h}, {x:z, y:0});
+  
+  chart.data.datasets[1].data = areaPts;
+  chart.data.datasets[2].data = [{x:z, y:0}, {x:z, y:h}];
+  chart.data.datasets[3].data = [{x:z, y:h}];
+  chart.update();
+}
+
+slider.addEventListener('input', update);
+setTimeout(update, 200);
+
+</script>
+</body>
+</html>
+    
+  </body>
+  
+</html>
